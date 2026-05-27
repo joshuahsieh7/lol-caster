@@ -28,6 +28,9 @@ def cast(
     if not settings.riot_api_key:
         console.print("[red]Error:[/red] RIOT_API_KEY not set. Copy .env.example to .env and fill in your key.")
         raise typer.Exit(1)
+    if not settings.openrouter_api_key:
+        console.print("[red]Error:[/red] OPENROUTER_API_KEY not set. Add it to your .env file.")
+        raise typer.Exit(1)
 
     from replaycaster.pipeline import run_pipeline
     asyncio.run(run_pipeline(

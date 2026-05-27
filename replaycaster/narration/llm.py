@@ -19,11 +19,11 @@ _console = Console()
 
 class CommentaryGenerator:
     def __init__(self):
-        self.cf_url = (
-            f"https://api.cloudflare.com/client/v4/accounts/"
-            f"{settings.cf_account_id}/ai/run/{settings.cf_model}"
-        )
-        self.headers = {"Authorization": f"Bearer {settings.cf_api_token}"}
+        self.url = f"{settings.openrouter_base_url}/chat/completions"
+        self.headers = {
+            "Authorization": f"Bearer {settings.openrouter_api_key}",
+            "Content-Type": "application/json",
+        }
 
     async def generate_segment_commentary(
         self,
@@ -55,13 +55,17 @@ class CommentaryGenerator:
     async def _call_llm(self, messages: list[dict]) -> str:
         async with httpx.AsyncClient(timeout=60.0) as client:
             resp = await client.post(
-                self.cf_url,
+                self.url,
                 headers=self.headers,
-                json={"messages": messages, "max_tokens": 1024},
+                json={
+                    "model": settings.openrouter_model,
+                    "messages": messages,
+                    "max_tokens": 1024,
+                },
             )
             resp.raise_for_status()
             data = resp.json()
-            return data.get("result", {}).get("response", "")
+            return data["choices"][0]["message"]["content"]
 
     def _parse_response(self, raw: str, segment_start_ms: int) -> list[ScriptLine]:
         """Parse LLM JSON response into ScriptLines."""

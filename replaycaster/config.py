@@ -5,15 +5,15 @@ from pydantic_settings import BaseSettings
 
 class Settings(BaseSettings):
     riot_api_key: str = ""
-    cf_account_id: str = ""
-    cf_api_token: str = ""
+    openrouter_api_key: str = ""
 
     # Riot API
     riot_base_url: str = "https://{region}.api.riotgames.com"
     riot_rate_limit: int = 95  # requests per 2 min (buffer under 100)
 
-    # Cloudflare Workers AI
-    cf_model: str = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+    # OpenRouter LLM
+    openrouter_model: str = "meta-llama/llama-3.3-70b-instruct"
+    openrouter_base_url: str = "https://openrouter.ai/api/v1"
 
     # Rendering
     output_width: int = 1280
