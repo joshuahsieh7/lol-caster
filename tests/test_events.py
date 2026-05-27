@@ -1,5 +1,5 @@
 """Tests for event extraction and scoring."""
-from replaycaster.analysis.events import ScoredEvent, extract_and_score_events, _detect_multi_kills
+from replaycaster.analysis.events import extract_and_score_events, _detect_multi_kills
 from replaycaster.riot.models import (
     MatchDto, MatchInfo, Participant, TimelineDto, TimelineInfo,
     TimelineFrame, TimelineEvent, Position,

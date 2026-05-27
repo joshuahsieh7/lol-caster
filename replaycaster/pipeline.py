@@ -7,16 +7,14 @@ from pathlib import Path
 from rich.console import Console
 from rich.progress import Progress, SpinnerColumn, TextColumn
 
-from replaycaster.analysis.context import SegmentContext, build_segment_context
-from replaycaster.analysis.events import ScoredEvent, extract_and_score_events
-from replaycaster.analysis.segments import NarrativeSegment, segment_events
+from replaycaster.analysis.context import build_segment_context
+from replaycaster.analysis.events import extract_and_score_events
+from replaycaster.analysis.segments import segment_events
 from replaycaster.narration.llm import CommentaryGenerator
-from replaycaster.narration.script import Script
 from replaycaster.renderer.compositor import composite_video
 from replaycaster.renderer.interpolation import PositionInterpolator
 from replaycaster.renderer.minimap import MinimapRenderer
 from replaycaster.riot.client import RiotClient
-from replaycaster.riot.models import MatchDto, TimelineDto
 
 console = Console()
 
@@ -73,37 +71,41 @@ async def run_pipeline(
         progress.update(task, completed=True, description=f"[green]Generated {len(script.lines)} commentary lines")
 
         if verbose:
-            console.print(f"\n[bold]Commentary Preview:[/bold]")
+            console.print("\n[bold]Commentary Preview:[/bold]")
             for line in script.lines[:5]:
                 prefix = "PBP" if line.caster == "pbp" else "CLR"
                 console.print(f"  [{prefix}] {line.text}")
 
         # Stage 4: TTS (optional)
         audio_path = None
+        srt_path = out.with_suffix(".srt")
+        srt_path.write_text(script.to_srt())
+        if verbose:
+            console.print(f"  Subtitles saved to {srt_path}")
+
         if not skip_tts:
             task = progress.add_task("Rendering TTS audio...", total=None)
-            with tempfile.TemporaryDirectory() as tts_dir:
-                from replaycaster.tts.engine import TTSEngine
-                from replaycaster.tts.mixer import mix_audio
+            from replaycaster.tts.engine import TTSEngine
+            from replaycaster.tts.mixer import mix_audio
 
+            tts_dir = tempfile.mkdtemp()
+            try:
                 engine = TTSEngine(Path(tts_dir))
                 wav_files = engine.render_script(script)
-                audio_path = Path(tts_dir) / "mixed.wav"
+                audio_path = out.with_suffix(".wav")
                 mix_audio(script, wav_files, audio_path)
+            finally:
+                import shutil
+                shutil.rmtree(tts_dir, ignore_errors=True)
             progress.update(task, completed=True, description="[green]Audio rendered")
-        else:
-            # Save SRT subtitles as fallback
-            srt_path = out.with_suffix(".srt")
-            srt_path.write_text(script.to_srt())
-            if verbose:
-                console.print(f"  Subtitles saved to {srt_path}")
 
         # Stage 5: Render frames
         task = progress.add_task("Rendering minimap frames...", total=None)
         with tempfile.TemporaryDirectory() as frames_dir:
             frames_path = Path(frames_dir)
             interpolator = PositionInterpolator(timeline)
-            renderer = MinimapRenderer(match, interpolator, frames_path)
+            renderer = MinimapRenderer(match, interpolator, frames_path,
+                                       timeline=timeline, script=script)
             frame_count = renderer.render_all_frames(game_duration_ms)
             progress.update(task, completed=True, description=f"[green]Rendered {frame_count} frames")
 
@@ -111,6 +113,10 @@ async def run_pipeline(
             task = progress.add_task("Compositing final video...", total=None)
             composite_video(frames_path, audio_path, out)
             progress.update(task, completed=True, description=f"[green]Video saved to {out}")
+
+        # Clean up intermediate audio file
+        if audio_path and audio_path.exists():
+            audio_path.unlink()
 
     console.print(f"\n[bold green]Done![/bold green] Output: {out}")
     return out

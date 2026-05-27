@@ -44,15 +44,19 @@ def draw_subtitle(
     caster: str,
 ) -> Image.Image:
     """Draw a subtitle bar at the bottom of the canvas."""
-    draw = ImageDraw.Draw(canvas)
     y = settings.output_height - 60
 
-    # Background bar
-    draw.rectangle(
+    # Draw semi-transparent background bar using an RGBA overlay
+    overlay = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
+    overlay_draw = ImageDraw.Draw(overlay)
+    overlay_draw.rectangle(
         [0, y - 10, settings.output_width, settings.output_height],
         fill=(0, 0, 0, 180),
     )
+    canvas.paste(Image.alpha_composite(canvas.convert("RGBA"), overlay).convert("RGB"))
 
+    # Draw text on top
+    draw = ImageDraw.Draw(canvas)
     prefix_color = (100, 180, 255) if caster == "pbp" else (255, 200, 100)
     prefix = "PLAY-BY-PLAY" if caster == "pbp" else "ANALYST"
 

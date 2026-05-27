@@ -25,7 +25,7 @@ class Script:
         self.lines.append(
             ScriptLine(caster=caster, text=text, game_time_ms=game_time_ms)
         )
-        self.lines.sort(key=lambda l: l.game_time_ms)
+        self.lines.sort(key=lambda line: line.game_time_ms)
 
     @property
     def total_duration_s(self) -> float:

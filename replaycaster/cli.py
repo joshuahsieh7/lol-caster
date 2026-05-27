@@ -81,7 +81,7 @@ def events(
                 color = "red" if e.score >= 75 else "yellow" if e.score >= 50 else "white"
                 console.print(f"  [{color}][{e.game_time}] (score={e.score}) {e.label}[/{color}]")
 
-        console.print(f"\n[bold]Narrative Segments:[/bold]")
+        console.print("\n[bold]Narrative Segments:[/bold]")
         for i, seg in enumerate(segments):
             console.print(f"  {i+1}. [{seg.phase}] {seg.start_time} - {seg.end_time} ({len(seg.events)} events, peak={seg.peak_score})")
 

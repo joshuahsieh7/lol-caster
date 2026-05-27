@@ -1,15 +1,20 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 
 import httpx
+from rich.console import Console
 
 from replaycaster.config import settings
 from replaycaster.narration.prompts import PBP_SYSTEM, COLOR_SYSTEM, build_segment_prompt
 from replaycaster.narration.script import Script, ScriptLine
 from replaycaster.analysis.context import SegmentContext
 from replaycaster.analysis.segments import NarrativeSegment
+
+
+_console = Console()
 
 
 class CommentaryGenerator:
@@ -67,10 +72,18 @@ class CommentaryGenerator:
             # Try extracting JSON array from response text
             match = re.search(r'\[.*\]', raw, re.DOTALL)
             if not match:
+                _console.print(
+                    f"[yellow]Warning:[/yellow] LLM returned unparseable response "
+                    f"for segment at {segment_start_ms}ms — skipping"
+                )
                 return []
             try:
                 lines_data = json.loads(match.group())
             except json.JSONDecodeError:
+                _console.print(
+                    f"[yellow]Warning:[/yellow] LLM JSON extraction failed "
+                    f"for segment at {segment_start_ms}ms — skipping"
+                )
                 return []
 
         result = []
@@ -92,11 +105,14 @@ class CommentaryGenerator:
         segments: list[NarrativeSegment],
         contexts: list[SegmentContext],
     ) -> Script:
-        """Generate commentary for all segments and return a complete Script."""
+        """Generate commentary for all segments concurrently."""
+        tasks = [
+            self.generate_segment_commentary(seg, ctx)
+            for seg, ctx in zip(segments, contexts)
+        ]
+        results = await asyncio.gather(*tasks)
         script = Script()
-        for segment, ctx in zip(segments, contexts):
-            lines = await self.generate_segment_commentary(segment, ctx)
-            for line in lines:
-                script.lines.append(line)
-        script.lines.sort(key=lambda l: l.game_time_ms)
+        for lines in results:
+            script.lines.extend(lines)
+        script.lines.sort(key=lambda line: line.game_time_ms)
         return script

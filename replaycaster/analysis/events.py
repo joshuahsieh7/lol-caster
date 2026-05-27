@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 from replaycaster.riot.constants import MONSTER_NAMES
 from replaycaster.riot.models import MatchDto, TimelineDto, TimelineEvent

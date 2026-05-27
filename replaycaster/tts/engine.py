@@ -35,7 +35,6 @@ class TTSEngine:
     def render_line(self, line: ScriptLine, index: int) -> Path:
         """Render a single script line to a WAV file."""
         self._load_model()
-        import numpy as np
         from scipy.io.wavfile import write as wav_write
 
         voice = self.PBP_VOICE if line.caster == "pbp" else self.COLOR_VOICE

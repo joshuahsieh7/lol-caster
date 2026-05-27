@@ -2,11 +2,13 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
 
 from replaycaster.config import settings
+from replaycaster.narration.script import Script
 from replaycaster.renderer.interpolation import PositionInterpolator
-from replaycaster.riot.models import MatchDto
+from replaycaster.renderer.overlay import draw_scoreboard, draw_subtitle
+from replaycaster.riot.models import MatchDto, TimelineDto
 
 
 def map_to_pixel(x: int, y: int, size: int = 512) -> tuple[int, int]:
@@ -22,12 +24,16 @@ class MinimapRenderer:
         match: MatchDto,
         interpolator: PositionInterpolator,
         output_dir: Path,
+        timeline: TimelineDto | None = None,
+        script: Script | None = None,
     ):
         self.match = match
         self.interpolator = interpolator
         self.output_dir = output_dir
         self.output_dir.mkdir(parents=True, exist_ok=True)
         self.size = settings.minimap_size
+        self.timeline = timeline
+        self.script = script
 
         # Load minimap background or create a dark green placeholder
         minimap_path = settings.assets_dir / "minimap.png"
@@ -76,6 +82,33 @@ class MinimapRenderer:
 
         return frame
 
+    def _get_kills_at(self, game_time_ms: int) -> tuple[int, int]:
+        """Count blue/red kills up to a given game time from the timeline."""
+        if not self.timeline:
+            return 0, 0
+        blue_kills = red_kills = 0
+        for frame in self.timeline.info.frames:
+            for event in frame.events:
+                if event.timestamp > game_time_ms:
+                    return blue_kills, red_kills
+                if event.type == "CHAMPION_KILL":
+                    killer = self.match.get_participant(event.killer_id)
+                    if killer and killer.team_id == 100:
+                        blue_kills += 1
+                    elif killer:
+                        red_kills += 1
+        return blue_kills, red_kills
+
+    def _get_active_subtitle(self, game_time_ms: int) -> tuple[str, str] | None:
+        """Find the script line active at this game time, if any."""
+        if not self.script:
+            return None
+        for line in self.script.lines:
+            end_ms = line.game_time_ms + int(line.estimated_duration_s * 1000)
+            if line.game_time_ms <= game_time_ms <= end_ms:
+                return line.text, line.caster
+        return None
+
     def render_all_frames(
         self, game_duration_ms: int, speed_multiplier: float = 4.0
     ) -> int:
@@ -90,6 +123,16 @@ class MinimapRenderer:
             canvas = Image.new("RGB", (settings.output_width, settings.output_height), (15, 15, 25))
             # Place minimap on the left with padding
             canvas.paste(frame, (20, (settings.output_height - self.size) // 2))
+
+            # Draw scoreboard overlay
+            blue_kills, red_kills = self._get_kills_at(t)
+            draw_scoreboard(canvas, self.match, blue_kills, red_kills, t // 1000)
+
+            # Draw subtitle overlay if a commentary line is active
+            subtitle = self._get_active_subtitle(t)
+            if subtitle:
+                text, caster = subtitle
+                draw_subtitle(canvas, text, caster)
 
             canvas.save(self.output_dir / f"frame_{frame_count:06d}.png")
             frame_count += 1
