@@ -24,6 +24,7 @@ async def run_pipeline(
     region: str = "americas",
     output_path: str = "output.mp4",
     skip_tts: bool = False,
+    tts_engine: str = "edge",
     verbose: bool = False,
 ) -> Path:
     """Run the full ReplayCaster pipeline."""
@@ -84,14 +85,20 @@ async def run_pipeline(
             console.print(f"  Subtitles saved to {srt_path}")
 
         if not skip_tts:
-            task = progress.add_task("Rendering TTS audio...", total=None)
-            from replaycaster.tts.engine import TTSEngine
+            task = progress.add_task(f"Rendering TTS audio ({tts_engine})...", total=None)
             from replaycaster.tts.mixer import mix_audio
 
             tts_dir = tempfile.mkdtemp()
             try:
-                engine = TTSEngine(Path(tts_dir))
-                wav_files = engine.render_script(script)
+                if tts_engine == "bark":
+                    from replaycaster.tts.engine import TTSEngine
+                    engine = TTSEngine(Path(tts_dir))
+                    audio_files = engine.render_script(script)
+                else:
+                    from replaycaster.tts.edge_engine import EdgeTTSEngine
+                    engine = EdgeTTSEngine(Path(tts_dir))
+                    audio_files = await engine.render_script(script)
+                wav_files = audio_files
                 audio_path = out.with_suffix(".wav")
                 mix_audio(script, wav_files, audio_path)
             finally:

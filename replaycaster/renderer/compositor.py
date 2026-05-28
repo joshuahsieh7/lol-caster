@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -12,6 +13,11 @@ def composite_video(
     output_path: Path,
 ) -> Path:
     """Use FFmpeg to combine rendered frames and audio into a final MP4."""
+    if shutil.which("ffmpeg") is None:
+        raise RuntimeError(
+            "FFmpeg not found. Install it with: brew install ffmpeg"
+        )
+
     cmd = [
         "ffmpeg", "-y",
         "-framerate", str(settings.fps),

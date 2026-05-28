@@ -18,6 +18,7 @@ def cast(
     region: str = typer.Option("americas", "--region", "-r", help="Riot API routing region"),
     output: str = typer.Option("output.mp4", "--output", "-o", help="Output video path"),
     skip_tts: bool = typer.Option(False, "--skip-tts", help="Skip TTS, output subtitles only"),
+    tts_engine: str = typer.Option("edge", "--tts-engine", help="TTS engine: 'edge' (default, CPU) or 'bark' (GPU)"),
     verbose: bool = typer.Option(False, "--verbose", "-v", help="Show detailed progress"),
 ):
     """Generate AI commentary for a League of Legends match."""
@@ -38,6 +39,7 @@ def cast(
         region=region,
         output_path=output,
         skip_tts=skip_tts,
+        tts_engine=tts_engine,
         verbose=verbose,
     ))
 

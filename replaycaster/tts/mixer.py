@@ -22,10 +22,11 @@ def mix_audio(script: Script, wav_files: list[Path], output_path: Path) -> Path:
     # Start with silence
     mixed = AudioSegment.silent(duration=total_ms)
 
-    for line, wav_path in zip(script.lines, wav_files):
-        if not wav_path.exists():
+    for line, audio_file in zip(script.lines, wav_files):
+        if not audio_file.exists():
             continue
-        clip = AudioSegment.from_wav(str(wav_path))
+        fmt = "mp3" if audio_file.suffix == ".mp3" else "wav"
+        clip = AudioSegment.from_file(str(audio_file), format=fmt)
         position = line.game_time_ms
         if position < len(mixed):
             mixed = mixed.overlay(clip, position=position)
