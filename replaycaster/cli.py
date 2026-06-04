@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from pathlib import Path
 
 import typer
 from rich.console import Console
@@ -20,6 +21,9 @@ def cast(
     skip_tts: bool = typer.Option(False, "--skip-tts", help="Skip TTS, output subtitles only"),
     tts_engine: str = typer.Option("edge", "--tts-engine", help="TTS engine: 'edge' (default, CPU) or 'bark' (GPU)"),
     verbose: bool = typer.Option(False, "--verbose", "-v", help="Show detailed progress"),
+    duration: int = typer.Option(0, "--duration", "-d", help="Max game minutes to render (0 = full game)"),
+    video: str = typer.Option("", "--video", help="Gameplay video to overlay commentary on (skips minimap rendering)"),
+    capture: bool = typer.Option(False, "--capture", help="Auto-capture replay from League client (requires client running)"),
 ):
     """Generate AI commentary for a League of Legends match."""
     from dotenv import load_dotenv
@@ -33,6 +37,27 @@ def cast(
         console.print("[red]Error:[/red] OPENROUTER_API_KEY not set. Add it to your .env file.")
         raise typer.Exit(1)
 
+    max_duration_ms = duration * 60 * 1000 if duration > 0 else 0
+
+    # Handle --capture: record replay from League client
+    video_file = video if video else None
+    if capture and not video_file:
+        import tempfile
+        from replaycaster.replay.capture import run_capture
+        from replaycaster.replay.lcu import LCUClient
+
+        console.print("[bold]Capturing replay from League client...[/bold]")
+        lcu = LCUClient()
+        game_id = lcu.get_game_id_from_match(match_id)
+        capture_path = Path(tempfile.mktemp(suffix=".mp4"))
+        asyncio.run(run_capture(
+            game_id=game_id,
+            output_path=capture_path,
+            duration_s=duration * 60 if duration > 0 else 0,
+        ))
+        video_file = str(capture_path)
+        console.print(f"[green]Replay captured:[/green] {capture_path}")
+
     from replaycaster.pipeline import run_pipeline
     asyncio.run(run_pipeline(
         match_id=match_id,
@@ -41,6 +66,8 @@ def cast(
         skip_tts=skip_tts,
         tts_engine=tts_engine,
         verbose=verbose,
+        max_duration_ms=max_duration_ms,
+        video_path=video_file,
     ))
 
 

@@ -2,13 +2,35 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PIL import Image, ImageDraw
+from pathlib import Path as _Path
+
+from PIL import Image, ImageDraw, ImageFont
 
 from replaycaster.config import settings
 from replaycaster.narration.script import Script
 from replaycaster.renderer.interpolation import PositionInterpolator
 from replaycaster.renderer.overlay import draw_scoreboard, draw_subtitle
 from replaycaster.riot.models import MatchDto, TimelineDto
+
+
+def _load_minimap_font() -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
+    """Load a small TrueType font for minimap labels."""
+    font_paths = [
+        settings.assets_dir / "fonts" / "DejaVuSans-Bold.ttf",
+        settings.assets_dir / "fonts" / "Inter-Bold.ttf",
+        _Path("/System/Library/Fonts/Helvetica.ttc"),
+        _Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
+    ]
+    for font_path in font_paths:
+        if font_path.exists():
+            try:
+                return ImageFont.truetype(str(font_path), 11)
+            except (OSError, IOError):
+                continue
+    return ImageFont.load_default()
+
+
+_MINIMAP_FONT = _load_minimap_font()
 
 
 def map_to_pixel(x: int, y: int, size: int = 512) -> tuple[int, int]:
@@ -69,13 +91,27 @@ class MinimapRenderer:
                 width=2,
             )
 
-            # Champion name label
-            name = participant.champion_name[:4]  # Abbreviate
+            # Champion name label (full name, with dark outline for readability)
+            name = participant.champion_name
+            label_x = px + radius + 3
+            label_y = py - 7
             try:
+                # Dark outline
+                for dx in (-1, 0, 1):
+                    for dy in (-1, 0, 1):
+                        if dx == 0 and dy == 0:
+                            continue
+                        draw.text(
+                            (label_x + dx, label_y + dy),
+                            name,
+                            fill=(0, 0, 0),
+                            font=_MINIMAP_FONT,
+                        )
                 draw.text(
-                    (px + radius + 2, py - 6),
+                    (label_x, label_y),
                     name,
                     fill=(255, 255, 255),
+                    font=_MINIMAP_FONT,
                 )
             except Exception:
                 pass  # Font issues are non-fatal
@@ -110,7 +146,7 @@ class MinimapRenderer:
         return None
 
     def render_all_frames(
-        self, game_duration_ms: int, speed_multiplier: float = 4.0
+        self, game_duration_ms: int, speed_multiplier: float = 1.0
     ) -> int:
         """Render all frames for the game. Returns the number of frames generated."""
         ms_per_frame = int(1000 / settings.fps * speed_multiplier)

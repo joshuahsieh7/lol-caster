@@ -10,6 +10,8 @@ class ScriptLine:
     text: str
     game_time_ms: int
     estimated_duration_s: float = 0.0
+    intensity: int = 50  # 0-100, derived from segment peak_score
+    anchored: bool = False  # locked to event time; resolver may not push it forward
 
     def __post_init__(self):
         if self.estimated_duration_s == 0.0:
@@ -22,9 +24,7 @@ class Script:
     lines: list[ScriptLine] = field(default_factory=list)
 
     def add_line(self, caster: str, text: str, game_time_ms: int):
-        self.lines.append(
-            ScriptLine(caster=caster, text=text, game_time_ms=game_time_ms)
-        )
+        self.lines.append(ScriptLine(caster=caster, text=text, game_time_ms=game_time_ms))
         self.lines.sort(key=lambda line: line.game_time_ms)
 
     @property

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from replaycaster.riot.constants import MONSTER_NAMES
+from replaycaster.riot.constants import MONSTER_NAMES, POSITION_NAMES, DRAGON_NAMES
 from replaycaster.riot.models import MatchDto, TimelineDto, TimelineEvent
 
 
@@ -26,9 +26,7 @@ class ScoredEvent:
         return f"{minutes}:{seconds:02d}"
 
 
-def extract_and_score_events(
-    match: MatchDto, timeline: TimelineDto
-) -> list[ScoredEvent]:
+def extract_and_score_events(match: MatchDto, timeline: TimelineDto) -> list[ScoredEvent]:
     raw_events: list[TimelineEvent] = []
     for frame in timeline.info.frames:
         for event in frame.events:
@@ -37,12 +35,10 @@ def extract_and_score_events(
     raw_events.sort(key=lambda e: e.timestamp)
 
     first_kill_seen = False
-    kill_events = [e for e in raw_events if e.type == "CHAMPION_KILL"]
-    multi_kills = _detect_multi_kills(kill_events)
 
     scored: list[ScoredEvent] = []
     for event in raw_events:
-        result = _score_event(event, match, first_kill_seen, multi_kills)
+        result = _score_event(event, match, first_kill_seen)
         if result is None:
             continue
 
@@ -53,23 +49,40 @@ def extract_and_score_events(
 
         scored.append(result)
 
+    # Detect aces
+    ace_events = _detect_aces(raw_events, match)
+    scored.extend(ace_events)
+
     scored.sort(key=lambda e: e.event.timestamp)
     return scored
+
+
+def _get_role_tag(participant, match: MatchDto) -> str:
+    """Build a role tag like '(ADC, Blue)' for a participant."""
+    if not participant:
+        return ""
+    role = POSITION_NAMES.get(participant.team_position, participant.team_position or "")
+    team = "Blue" if participant.team_id == 100 else "Red"
+    if role:
+        return f"({role}, {team})"
+    return f"({team})"
 
 
 def _score_event(
     event: TimelineEvent,
     match: MatchDto,
     first_kill_seen: bool,
-    multi_kills: dict[int, dict[int, int]],
 ) -> ScoredEvent | None:
     if event.type == "CHAMPION_KILL":
         killer = match.get_participant(event.killer_id)
         victim = match.get_participant(event.victim_id)
         killer_name = killer.champion_name if killer else "Unknown"
         victim_name = victim.champion_name if victim else "Unknown"
+        killer_tag = _get_role_tag(killer, match)
+        victim_tag = _get_role_tag(victim, match)
 
-        mk = multi_kills.get(event.killer_id, {}).get(event.timestamp, 0)
+        # Use Riot API's multi_kill_length field
+        mk = event.multi_kill_length
         if mk >= 5:
             score, mk_label = 100, "PENTAKILL"
         elif mk == 4:
@@ -89,7 +102,7 @@ def _score_event(
             if p:
                 assist_names.append(p.champion_name)
 
-        label = f"{killer_name} {mk_label} on {victim_name}"
+        label = f"{killer_name} {killer_tag} {mk_label} on {victim_name} {victim_tag}"
         if assist_names:
             label += f" (assisted by {', '.join(assist_names)})"
 
@@ -102,9 +115,8 @@ def _score_event(
         if monster == "BARON_NASHOR":
             score, name = 85, "Baron Nashor"
         elif sub == "ELDER_DRAGON":
-            score, name = 85, "Elder Dragon"
+            score, name = 95, "Elder Dragon"
         elif monster == "DRAGON":
-            from replaycaster.riot.constants import DRAGON_NAMES
             name = DRAGON_NAMES.get(sub, "Dragon")
             score = 60
         elif monster == "RIFTHERALD":
@@ -121,13 +133,41 @@ def _score_event(
 
     elif event.type == "BUILDING_KILL":
         building = event.building_type or ""
+        # team_id is the team that LOST the building
+        losing_team = "Red" if event.team_id == 200 else "Blue"
+        winning_team = "Blue" if event.team_id == 200 else "Red"
+
         if building == "TOWER_BUILDING":
             score = 45
             lane = event.lane_type or "UNKNOWN"
-            label = f"Tower destroyed ({lane.replace('_', ' ').title()})"
+            tower = event.tower_type or ""
+            tower_name = {
+                "OUTER_TURRET": "tier-1 outer tower",
+                "INNER_TURRET": "tier-2 inner tower",
+                "BASE_TURRET": "tier-3 inhibitor tower",
+                # NEXUS_TURRET is the pair of twin towers protecting the nexus;
+                # spell it out so the LLM doesn't conflate it with the nexus.
+                "NEXUS_TURRET": "tier-4 nexus turret (one of two; the nexus itself is still standing)",
+            }.get(tower, "tower")
+            lane_name = lane.replace("_", " ").title()
+            # Embed the attacker/victim and a suggested PBP phrasing right in
+            # the label so the LLM can't flip direction.
+            label = (
+                f"{winning_team} attacks {losing_team}'s base — "
+                f"{lane_name} {tower_name} falls. "
+                f"PBP must say: '{winning_team} [verb] {losing_team}'s {lane_name} tower!' "
+                f"(NEVER swap teams — {winning_team} is the attacker, {losing_team} is the victim)"
+            )
         elif building == "INHIBITOR_BUILDING":
             score = 55
-            label = "Inhibitor destroyed"
+            lane = event.lane_type or ""
+            lane_name = lane.replace("_", " ").title() if lane else ""
+            label = (
+                f"{winning_team} attacks {losing_team}'s base — "
+                f"{lane_name} inhibitor falls. "
+                f"PBP must say: '{winning_team} breaks {losing_team}'s {lane_name} inhibitor!' "
+                f"(NEVER swap teams — {winning_team} is the attacker, {losing_team} is the victim)"
+            )
         else:
             return None
         return ScoredEvent(event=event, score=score, label=label)
@@ -137,39 +177,41 @@ def _score_event(
 
     elif event.type == "GAME_END":
         winning_team = "Blue" if event.team_id == 100 else "Red"
-        return ScoredEvent(
-            event=event, score=100, label=f"{winning_team} team wins!"
-        )
+        return ScoredEvent(event=event, score=100, label=f"{winning_team} team wins!")
 
     return None
 
 
-def _detect_multi_kills(
-    kill_events: list[TimelineEvent],
-) -> dict[int, dict[int, int]]:
-    """Returns {killer_id: {timestamp: multi_kill_count}} for the final kill in each streak."""
-    result: dict[int, dict[int, int]] = {}
-    kills_by_player: dict[int, list[TimelineEvent]] = {}
+def _detect_aces(events: list[TimelineEvent], match: MatchDto) -> list[ScoredEvent]:
+    """Detect when all 5 members of a team die within a 10s window."""
+    kill_events = [e for e in events if e.type == "CHAMPION_KILL"]
+    aces: list[ScoredEvent] = []
 
-    for e in kill_events:
-        kills_by_player.setdefault(e.killer_id, []).append(e)
+    for team_id in (100, 200):
+        team_members = {p.participant_id for p in match.get_team_participants(team_id)}
+        if len(team_members) < 5:
+            continue  # Need full team for ace detection
+        # Track deaths of this team
+        team_deaths = [e for e in kill_events if e.victim_id in team_members]
 
-    for killer_id, kills in kills_by_player.items():
-        kills.sort(key=lambda e: e.timestamp)
-        streak_start = 0
-        for i in range(1, len(kills)):
-            if kills[i].timestamp - kills[i - 1].timestamp > 10000:
-                streak_len = i - streak_start
-                if streak_len >= 2:
-                    result.setdefault(killer_id, {})[
-                        kills[i - 1].timestamp
-                    ] = streak_len
-                streak_start = i
+        for i, death in enumerate(team_deaths):
+            # Check if all 5 team members died within 10s window starting from this death
+            window_end = death.timestamp + 10_000
+            window_deaths = {d.victim_id for d in team_deaths[i:] if d.timestamp <= window_end}
+            if window_deaths == team_members:
+                aced_team = "Blue" if team_id == 100 else "Red"
+                acing_team = "Red" if team_id == 100 else "Blue"
+                # Use the last death in the ace as the event
+                last_death = max(
+                    (
+                        d
+                        for d in team_deaths
+                        if d.timestamp <= window_end and d.victim_id in team_members
+                    ),
+                    key=lambda d: d.timestamp,
+                )
+                label = f"ACE! {acing_team} team wipes out all of {aced_team} team!"
+                aces.append(ScoredEvent(event=last_death, score=88, label=label))
+                break  # Only count first ace per window for this team
 
-        streak_len = len(kills) - streak_start
-        if streak_len >= 2:
-            result.setdefault(killer_id, {})[
-                kills[-1].timestamp
-            ] = streak_len
-
-    return result
+    return aces

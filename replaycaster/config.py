@@ -1,19 +1,35 @@
+import shutil
 from pathlib import Path
 
 from pydantic_settings import BaseSettings
+
+
+def _detect_ffmpeg() -> str:
+    """Prefer ffmpeg-full (libass+freetype) when installed, else system ffmpeg."""
+    candidates = [
+        "/opt/homebrew/opt/ffmpeg-full/bin/ffmpeg",
+        "/usr/local/opt/ffmpeg-full/bin/ffmpeg",
+    ]
+    for c in candidates:
+        if Path(c).exists():
+            return c
+    return shutil.which("ffmpeg") or "ffmpeg"
 
 
 class Settings(BaseSettings):
     riot_api_key: str = ""
     openrouter_api_key: str = ""
 
+    ffmpeg_bin: str = _detect_ffmpeg()
+
     # Riot API
     riot_base_url: str = "https://{region}.api.riotgames.com"
     riot_rate_limit: int = 95  # requests per 2 min (buffer under 100)
 
     # OpenRouter LLM
-    openrouter_model: str = "meta-llama/llama-3.3-70b-instruct"
+    openrouter_model: str = "anthropic/claude-sonnet-4"
     openrouter_base_url: str = "https://openrouter.ai/api/v1"
+    openrouter_temperature: float = 0.55  # lower → less hallucination of stats
 
     # Rendering
     output_width: int = 1280

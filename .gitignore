@@ -1,0 +1,53 @@
+# Secrets — NEVER commit
+.env
+.env.local
+*.key
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+*.egg
+.pytest_cache/
+.coverage
+.tox/
+.mypy_cache/
+.ruff_cache/
+build/
+dist/
+
+# Virtualenvs
+venv/
+.venv/
+env/
+
+# Demo / test outputs (regeneratable, often hundreds of MB)
+demo.mp4
+demo.srt
+demo.wav
+output.mp4
+output.srt
+output.wav
+test*.mp4
+test*.srt
+test*.wav
+caedrel.mp4
+caedrel_raw.wav
+
+# Pronunciation audit MP3s (regeneratable via scripts/audit_pronunciations.py)
+audio_audit/
+
+# RVC training output (gigabytes)
+separated/
+
+# Fetched champion assets (regenerate via `make fetch-assets`)
+replaycaster/assets/champions/
+replaycaster/assets/minimap.png
+
+# IDE / editor
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
