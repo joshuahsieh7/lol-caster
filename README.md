@@ -30,12 +30,27 @@ Riot Match ID  →  Match-v5 API  →  Event Scoring  →  Cluster + Window
          (animated minimap  OR  real captured replay footage)
 ```
 
-Two modes:
+Three modes:
 
 1. **Minimap mode** — `replaycaster cast NA1_xxx` renders a top-down minimap animation of champion positions, objectives, and a scoreboard overlay, and mixes the dual-caster audio over it. No League client required.
-2. **Replay-overlay mode** — `python scripts/make_demo.py NA1_xxx` drives the League client's in-replay LCU API, captures the replay window from your screen, and overlays AI commentary onto the actual game footage. Used for the demo video.
+2. **Replay-overlay (with capture)** — `python scripts/make_demo.py NA1_xxx` drives the League client's in-replay LCU API, captures the replay window from your screen, and overlays AI commentary onto the actual game footage. Used for the demo video.
+3. **Overlay-on-existing-video** — call `run_windowed_pipeline(..., video_path=...)` directly with any pre-existing recording you already have (your own past capture, a downloaded VOD, a friend's clip). The pipeline only uses the video file for the final composite; capture and the live-client API are skipped entirely. **No League client required.**
 
-Both produce an MP4 + SRT subtitle track.
+All three produce an MP4 + SRT subtitle track.
+
+The pipeline splits cleanly along the League-client boundary:
+
+| Step | Needs League client? |
+|---|---|
+| Fetch match events from Riot API | No (just an internet connection + match ID + API key) |
+| LLM commentary generation | No (OpenRouter) |
+| TTS rendering | No (edge-tts via Microsoft, or local Bark) |
+| Audio mixing + subtitle SRT | No (local FFmpeg) |
+| Subtitle burn-in + audio overlay onto video | No (local FFmpeg) |
+| **Live screen capture of the replay** | **Yes** |
+| **Game-time polling (`liveclientdata` API)** | **Yes** |
+
+So if you already have a video file, mode 3 lets you generate commentary for it without ever opening League.
 
 ---
 
@@ -74,6 +89,31 @@ replaycaster events NA1_4953479763 --region americas
 # Overlay commentary onto a 5-minute captured replay window (requires League client)
 python scripts/make_demo.py NA1_5572058525 --duration-s 300 -o demo.mp4
 ```
+
+**Overlay commentary onto an existing video** (no League client needed). If you
+already have a recording of a replay — your own past capture, a downloaded
+VOD, etc. — call `run_windowed_pipeline` directly with the video path. You
+need to know the match ID and what game-time the recording starts at:
+
+```python
+import asyncio
+from dotenv import load_dotenv; load_dotenv()
+from replaycaster.pipeline import run_windowed_pipeline
+
+asyncio.run(run_windowed_pipeline(
+    match_id='NA1_5572058525',          # Riot match ID — for event data
+    region='americas',
+    video_path='my_recording.mp4',      # any MP4 — League not needed
+    start_game_time_ms=1976 * 1000,     # game-time the video STARTS at (here, 32:56)
+    window_duration_ms=300 * 1000,      # how long to render commentary for
+    output_path='demo.mp4',
+))
+```
+
+Three constraints for a pre-existing recording: (1) the match must still be
+in Riot's retention window so the API can return its events, (2) you must
+know the game-time the recording starts at, (3) the recording must be at
+1× game speed.
 
 Flags worth knowing:
 
