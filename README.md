@@ -102,7 +102,7 @@ The demo overlays on real replay footage. Required:
 
 Six weeks of work. Major direction changes visible in the repo:
 - **Bark TTS → edge-tts as default** — Bark sounded better but needed GPU, took 60s+/line, and crashed on long inputs. Edge-tts runs on CPU, free, ~0.5s/line. Bark kept as opt-in.
-- **Cloudflare Workers AI → OpenRouter (Claude Sonnet 4)** — Workers AI was rate-limited and frequently returned non-JSON. OpenRouter is cleaner and uses student credits.
+- **Cloudflare Workers AI → OpenRouter (Llama 3.3 70B) → OpenRouter (Claude Sonnet 4)** — Workers AI was rate-limited and frequently returned non-JSON. Llama 3.3 70B on OpenRouter was the first stable choice and is what the demo video was recorded with (cheap, ~$0.005/call). Switched the default to Claude Sonnet 4 later when tightening anti-hallucination — Sonnet follows the "no map-position claims without supporting event" rules more strictly. Both are first-class: set `OPENROUTER_MODEL` in `.env` to flip.
 - **Segment-by-segment → windowed pipeline** — segments drifted across cuts. Window + cluster + snap-to-event is what made the demo watchable.
 - **Naive prompts → state-tracking prompts** — early demos confidently claimed Red had Baron 7 minutes after it expired. The `[state after]` tallies + anti-hallucination section came from watching ~30 failure cases.
 
@@ -153,7 +153,7 @@ Observed failures and what fixed each:
 **AI assistance.** Built with substantial use of Anthropic's Claude (Claude Code) as a pair programmer:
 - Roughly half the code in `replaycaster/` was drafted by Claude based on my designs and then edited/debugged by me. The prompts in `narration/prompts.py` in particular went through many "Claude drafts, I run, I observe failure, I describe, Claude revises" cycles.
 - **Architectural decisions were mine** — windowed vs. segment pipeline, cluster compression, snap-to-event, anchor-preserving mixer, LCU + screen-capture overlay, the failure-mode taxonomy above.
-- The LLM that generates commentary **at runtime** is Claude Sonnet 4 via OpenRouter — *not* Claude Code.
+- The LLM that generates commentary **at runtime** is OpenRouter-hosted — either Llama 3.3 70B (what the demo video was recorded with, current `OPENROUTER_MODEL=meta-llama/llama-3.3-70b-instruct`) or Claude Sonnet 4 (the strictness-tuned default in `config.py`). Neither is Claude Code (the pair-programming assistant); they're separate runtime models reached over OpenRouter's API.
 - This README was drafted with Claude's help and edited by me.
 
 **Third-party code & assets** (all properly attributed in code):
@@ -177,7 +177,7 @@ No code was forked or copied from an existing "League commentary" project; none 
 | Component | Service | Cost per 30-min game |
 |---|---|---|
 | Match data | Riot Developer API | Free |
-| LLM | OpenRouter (Claude Sonnet 4) | ~$0.05 |
+| LLM | OpenRouter (Llama 3.3 70B *or* Claude Sonnet 4) | ~$0.005 (Llama) / ~$0.05 (Sonnet) |
 | TTS | edge-tts (Microsoft Neural) | Free |
 | Pipeline + FFmpeg | Local machine | Free |
 

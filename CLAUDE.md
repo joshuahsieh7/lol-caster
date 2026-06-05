@@ -28,7 +28,7 @@ Pipeline stages (orchestrated by `pipeline.py`):
 
 2. **analysis/** — `events.py` extracts timeline events and scores them 0-100 (pentakill=100, baron=85, dragon=60, solo kill=50, tower=45, plate=10). Multi-kill detection uses a 10s grouping window. `segments.py` clusters scored events into narrative beats by game phase (early <14min, mid <25min, late) with 30s gap threshold. `context.py` builds per-segment game state summaries (gold, kills, objectives).
 
-3. **narration/** — `llm.py` calls OpenRouter API (LLaMA 3.3 70B). Two caster personas defined in `prompts.py`: energetic PBP and analytical Color. Returns JSON with caster type, text, delay_s. Segments processed concurrently via `asyncio.gather()`.
+3. **narration/** — `llm.py` calls OpenRouter API. Default model in `config.py` is `anthropic/claude-sonnet-4`; the project also supports `meta-llama/llama-3.3-70b-instruct` (cheaper, what the demo video was recorded with) via the `OPENROUTER_MODEL` env override. Two caster personas defined in `prompts.py`: energetic PBP and analytical Color. Returns JSON with caster type, text, delay_s. Segments processed concurrently via `asyncio.gather()`.
 
 4. **tts/** — Default: `edge_engine.py` (edge-tts, CPU, free, Microsoft voices: `en-US-GuyNeural` for PBP, `en-US-ChristopherNeural` for Color). Optional: `engine.py` (Bark, GPU). `mixer.py` handles audio alignment.
 
